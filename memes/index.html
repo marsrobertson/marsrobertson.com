@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fullscreen Gallery Slideshow</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050505;
+      --panel: rgba(12, 12, 12, 0.72);
+      --panel-strong: rgba(20, 20, 20, 0.9);
+      --text: #f5f5f2;
+      --muted: rgba(245, 245, 242, 0.72);
+      --accent: #e9ff70;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at top, rgba(233, 255, 112, 0.1), transparent 35%),
+        linear-gradient(180deg, #0e0e0e 0%, var(--bg) 100%);
+      color: var(--text);
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+
+    .viewer {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      isolation: isolate;
+    }
+
+    .viewer::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgba(0, 0, 0, 0.42), transparent 18%, transparent 82%, rgba(0, 0, 0, 0.42)),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.4), transparent 18%, transparent 78%, rgba(0, 0, 0, 0.65));
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    img {
+      max-width: 100vw;
+      max-height: 100vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      user-select: none;
+      -webkit-user-drag: none;
+      filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.45));
+      transition: opacity 180ms ease;
+      z-index: 0;
+    }
+
+    .nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 84px;
+      height: 84px;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-size: 2rem;
+      cursor: pointer;
+      z-index: 3;
+      backdrop-filter: blur(10px);
+      transition: background 160ms ease, transform 160ms ease;
+    }
+
+    .nav:hover,
+    .nav:focus-visible {
+      background: rgba(255, 255, 255, 0.16);
+      transform: translateY(-50%) scale(1.04);
+      outline: none;
+    }
+
+    .nav.prev {
+      left: 24px;
+    }
+
+    .nav.next {
+      right: 24px;
+    }
+
+    .hud {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      bottom: 24px;
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 16px;
+      z-index: 3;
+    }
+
+    .meta,
+    .controls {
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      padding: 14px 18px;
+    }
+
+    .meta {
+      max-width: min(60vw, 700px);
+    }
+
+    .counter {
+      color: var(--accent);
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .caption {
+      font-size: clamp(1rem, 2vw, 1.2rem);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: var(--panel-strong);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 10px 14px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .chip:hover,
+    .chip:focus-visible {
+      border-color: rgba(233, 255, 112, 0.45);
+      outline: none;
+    }
+
+    .status {
+      position: absolute;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(175, 32, 32, 0.9);
+      color: white;
+      z-index: 4;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    .status.visible {
+      opacity: 1;
+    }
+
+    @media (max-width: 800px) {
+      .nav {
+        width: 64px;
+        height: 64px;
+      }
+
+      .nav.prev {
+        left: 12px;
+      }
+
+      .nav.next {
+        right: 12px;
+      }
+
+      .hud {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .meta {
+        max-width: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="viewer" id="viewer">
+    <div class="status" id="status" aria-live="polite"></div>
+    <button class="nav prev" id="prevButton" aria-label="Previous image">&#x2039;</button>
+    <img id="slideImage" alt="Gallery slide" />
+    <button class="nav next" id="nextButton" aria-label="Next image">&#x203A;</button>
+
+    <section class="hud">
+      <div class="meta">
+        <div class="counter" id="counter"></div>
+        <div class="caption" id="caption"></div>
+      </div>
+      <div class="controls">
+        <button class="chip" id="playPauseButton" type="button">Play</button>
+        <button class="chip" id="fullscreenButton" type="button">Fullscreen</button>
+        <span class="chip" aria-hidden="true">Keys: ← → F Space</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const slides = [
+      "01 source code.png",
+      "02 mars narrative engineering.png",
+      "03 weaving timelines.png",
+      "04 hack the planet.jpg",
+      "05 glitch source singularity.png",
+      "06 glitch source architect.jpg",
+      "07 source.png",
+      "08 source paradox.png",
+      "09 love revolution.jpg",
+      "10 breaking news.jpg",
+      "11 memetic virus.png",
+      "12 memetic virus sound.png",
+      "13 mindcontrol fightback.png",
+      "14 new hope.jpg",
+      "15 better game.png",
+      "16 play together.png",
+      "17 start somewhere.png",
+      "18 fuck the system.jpg",
+      "19 peace treaty.jpg",
+      "20 time travel wormholes.jpeg",
+      "21 opening new reality.jpeg",
+      "22 llama memetic hacker.png",
+      "23 lighthouse of vibes.png",
+      "24 make memes not war.png",
+      "25 memetic enterprises.jpg",
+      "26 wizard love new.png",
+      "27 time travelling wizard of solarpunk regeneration.png",
+      "28 no such thing as too much.png",
+      "29 ministry of truth.png",
+      "30 reality meme.jpg",
+      "31 vulva ak47.png",
+      "32 close the tab.jpg"
+    ];
+
+    const image = document.getElementById("slideImage");
+    const caption = document.getElementById("caption");
+    const counter = document.getElementById("counter");
+    const status = document.getElementById("status");
+    const playPauseButton = document.getElementById("playPauseButton");
+    const fullscreenButton = document.getElementById("fullscreenButton");
+    const viewer = document.getElementById("viewer");
+
+    let index = 0;
+    let autoplayId = null;
+    const autoplayMs = 4000;
+
+    function prettify(name) {
+      return name.replace(/\.[^.]+$/, "");
+    }
+
+    function showStatus(message) {
+      status.textContent = message;
+      status.classList.add("visible");
+      window.clearTimeout(showStatus.timeoutId);
+      showStatus.timeoutId = window.setTimeout(() => {
+        status.classList.remove("visible");
+      }, 2200);
+    }
+
+    function updateSlide() {
+      const fileName = slides[index];
+      image.style.opacity = "0";
+      image.src = encodeURI(fileName);
+      image.alt = prettify(fileName);
+      caption.textContent = prettify(fileName);
+      counter.textContent = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+      document.title = `${prettify(fileName)} - Gallery Slideshow`;
+    }
+
+    function next() {
+      index = (index + 1) % slides.length;
+      updateSlide();
+    }
+
+    function prev() {
+      index = (index - 1 + slides.length) % slides.length;
+      updateSlide();
+    }
+
+    function setAutoplay(active) {
+      if (autoplayId) {
+        window.clearInterval(autoplayId);
+        autoplayId = null;
+      }
+
+      if (active) {
+        autoplayId = window.setInterval(next, autoplayMs);
+      }
+
+      playPauseButton.textContent = active ? "Pause" : "Play";
+    }
+
+    async function toggleFullscreen() {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await viewer.requestFullscreen();
+      }
+    }
+
+    image.addEventListener("load", () => {
+      image.style.opacity = "1";
+    });
+
+    image.addEventListener("error", () => {
+      showStatus(`Missing file: ${slides[index]}`);
+      image.removeAttribute("src");
+      image.alt = `Missing file: ${slides[index]}`;
+      caption.textContent = `Missing file: ${slides[index]}`;
+    });
+
+    document.getElementById("nextButton").addEventListener("click", next);
+    document.getElementById("prevButton").addEventListener("click", prev);
+
+    playPauseButton.addEventListener("click", () => {
+      setAutoplay(!autoplayId);
+    });
+
+    fullscreenButton.addEventListener("click", () => {
+      toggleFullscreen().catch(() => {
+        showStatus("Fullscreen is blocked by the browser.");
+      });
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight") {
+        next();
+      } else if (event.key === "ArrowLeft") {
+        prev();
+      } else if (event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+        setAutoplay(!autoplayId);
+      } else if (event.key.toLowerCase() === "f") {
+        toggleFullscreen().catch(() => {
+          showStatus("Fullscreen is blocked by the browser.");
+        });
+      }
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+      fullscreenButton.textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen";
+    });
+
+    viewer.addEventListener("click", (event) => {
+      if (event.target === viewer || event.target === image) {
+        next();
+      }
+    });
+
+    updateSlide();
+  </script>
+</body>
+</html>
